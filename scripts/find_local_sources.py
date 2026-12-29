@@ -7,8 +7,24 @@ import unicodedata
 from pathlib import Path
 from zipfile import ZipFile
 
-PDF = os.getenv("OFFER_INTERVIEW_PDF") or None
-ARCHIVE = os.getenv("OFFER_INTERVIEW_ZIP") or None
+
+def configured_path(key):
+    """Also support Windows sessions started before the user set these variables."""
+    value = os.getenv(key)
+    if value is None and sys.platform == "win32":
+        import winreg
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as env:
+                value, kind = winreg.QueryValueEx(env, key)
+                if kind == winreg.REG_EXPAND_SZ:
+                    value = os.path.expandvars(value)
+        except OSError:
+            return None
+    return value if isinstance(value, str) and value.strip() else None
+
+
+PDF = configured_path("OFFER_INTERVIEW_PDF")
+ARCHIVE = configured_path("OFFER_INTERVIEW_ZIP")
 
 
 def normalized(text):
