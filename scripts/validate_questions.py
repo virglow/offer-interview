@@ -6,7 +6,7 @@ from pathlib import Path
 
 ANCHOR = re.compile(r'<a id="([^"]+)"></a>\s*')
 HEAD = re.compile(r'#####\s+(\S+)\s+(.+)')
-FIELD = re.compile(r'- (来源|原问法|状态|项目|复习|得分点(?:（\d+）)?|答案)：(.*)')
+FIELD = re.compile(r'- (来源|原问法|状态|项目|复习|得分点(?:（\d+）)?|追问|答案)：(.*)')
 MEMORY = re.compile(r'^\*\*记忆主线\*\*[：:]\s*(\S.*)$')
 BOUNDARY = '<!-- offerforge:points-revised -->'
 STATUS = {'⏳', '❌', '✅', '🟡', '⏸', '📝'}
@@ -56,6 +56,15 @@ def check_question(body, legacy):
                 yield '新题应有 3～6 个得分点'
             if '' in points or len(set(points)) != len(points):
                 yield '得分点为空或文字重复'
+        if name == '追问':
+            questions = [q.strip() for q in value.split('｜')]
+            keys = {re.sub(r'[\s？?。]', '', q).casefold() for q in questions}
+            if '得分点' not in seen:
+                yield '追问须在得分点之后'
+            if not 1 <= len(questions) <= 3 or not all(q.endswith(('？', '?')) for q in questions):
+                yield '追问应为 1～3 个问句'
+            if '' in keys or len(keys) != len(questions):
+                yield '追问为空或文字重复'
         if name == '答案' and value:
             answer.append(value)
     for required in ('状态', '得分点', '答案'):

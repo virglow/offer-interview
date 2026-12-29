@@ -135,15 +135,27 @@ function main() {
       requireOk(points && points.length>=3 && points.length<=6 && new Set(points).size===points.length &&
         !points.some(v=>v.includes('｜')),'得分点需为 3～6 条，互不重复且不含全角竖线');
       const memory=field(item.memory,'memory');
+      requireOk(Array.isArray(item.followUps) && item.followUps.length>=1 && item.followUps.length<=3,
+        '每道新题需要 1～3 个追问');
+      const followUps=item.followUps.map(v=>field(v,'followUps'));
+      requireOk(followUps.every(v=>/[?？]$/.test(v) && !v.includes('｜') && key(v) && key(v)!==key(ask)) &&
+        new Set([title,...followUps].map(key)).size===followUps.length+1,'追问须为互不重复的问句，不能重复原题或含全角竖线');
+      let beforeId=item.beforeId?field(item.beforeId,'beforeId'):undefined;
+      if(item.beforeItem!==undefined) {
+        requireOk(!beforeId && Number.isInteger(item.beforeItem) && item.beforeItem>=1 && item.beforeItem<=idx,
+          'beforeItem 只能指向本批前面的题目，不能同时指定 beforeId');
+        beforeId=ids[item.beforeItem-1];
+      }
+      if(beforeId) requireOk(item.chain,'指定插入位置时需填 chain');
       const answer=item.answer?.trim().replace(/\r\n?/g,'\n');
       requireOk(answer && !answer.includes('**记忆主线**'),'answer 只填背诵正文，主线单填');
       if (item.projectId) {
         const profile=profiles.find(x=>x.id===item.projectId);
         requireOk(profile,'项目未启用，请勿绑定项目');
-        const content=[title,memory,answer,...points].join('\n').toLowerCase();
+        const content=[title,memory,answer,...points,...followUps].join('\n').toLowerCase();
         requireOk(!profile.excludedTech.some(t=>content.includes(t.toLowerCase())),'包含项目排除技术，请核对画像');
       }
-      stage.newQuestions.push({ask,title,tempId:String(idx),section,points,projectId:item.projectId,
+      stage.newQuestions.push({ask,title,tempId:String(idx),section,points,followUps,beforeId,projectId:item.projectId,
         chain:item.chain?field(item.chain,'chain'):'',answer:'**记忆主线**：'+memory+'\n\n'+answer});
     }
     if(stage.matched.length || stage.newQuestions.length) {
@@ -154,6 +166,7 @@ function main() {
         id=result.addedIds[0];
         const fresh=parseKnowledge(knowledge).questions.find(q=>q.id===id);
         const draft=stage.newQuestions[0];
+        requireOk(fresh && equal(fresh.followUps,draft.followUps),'追问回读失败，请检查问句并确认 OfferForge 支持追问字段');
         requireOk(fresh && fresh.title===title && (fresh.h3||fresh.h2)===draft.section &&
           fresh.h4===draft.chain.replace(/^链[：:]\s*/,'') && equal(fresh.points,draft.points) && fresh.status==='⏳' &&
           fresh.answer===draft.answer && fresh.project===(draft.projectId||''),'新题回读或归类失败：'+title);
@@ -202,7 +215,7 @@ function main() {
   }
   for(const q of old.questions) {
     const next=after.byId.get(q.id);
-    requireOk(next && ['title','path','status','project','reviews','pointStatsStart','answer','points'].every(f=>equal(q[f],next[f])),
+    requireOk(next && ['title','path','status','project','reviews','pointStatsStart','answer','points','followUps'].every(f=>equal(q[f],next[f])),
       '旧题内容或历史有变化：'+q.id);
   }
   const changed=knowledge!==initial || posts!==revised;
