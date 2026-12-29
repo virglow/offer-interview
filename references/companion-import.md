@@ -38,8 +38,8 @@
       "memory": "等待锁 → 其他线程可能完成重建 → 持锁复查",
       "points": ["互斥锁限制并发重建", "等待期间缓存可能已恢复", "复查仍未命中才访问数据库"],
       "followUps": [
-        {"question": "重建还没完成锁就过期了，会发生什么？", "source": "interview", "ref": "模拟原帖第 2 问之后的追问"},
-        {"question": "如何让持锁线程在重建期间续期？", "source": "reference", "ref": "模拟资料中的锁续期小节"},
+        {"question": "重建还没完成锁就过期了，会发生什么？", "source": "interview", "ref": "模拟原帖第 2 问之后的追问", "citations": [{"kind":"interview","title":"示例面经 · 第 2 问","url":"https://example.org/interview"}]},
+        {"question": "如何让持锁线程在重建期间续期？", "source": "reference", "ref": "模拟资料中的锁续期小节", "citations": [{"kind":"local","file":"示例资料.pdf","pages":"12–13"}]},
         {"question": "如果续期失败，两个线程先后回写，如何避免旧结果覆盖新值？", "source": "inferred", "ref": "假设续期失败且两个线程都完成重建"}
       ],
       "answer": "互斥锁可以限制同一时刻重建缓存的线程数量，但多个线程仍可能先后访问数据库。\n\n等待锁的期间，其他线程可能已经完成缓存重建。因此，线程获取锁后应再次查询缓存，只有仍未命中时才访问数据库。"
@@ -52,8 +52,9 @@
 - items 按原文排序。每项保留 ask。existingId 用于匹配旧题，sameAs 从 1 开始指向本批前面的题。助手能匹配完全相同的题干或原问法，语义去重由你负责。新题 section 复制当前完整分类标题含编号，优先第三级。已有四级链可用 chain 指定链名。仅直属二级目录的题（例如手撕代码）可用其完整二级标题。projectId 仅限符合条件的启用项目。可选 summary 只写有价值的小结。
 - 同小节有递进关系的真实题共用 `chain`，值为不带“链：”的简短主题。逐题定位到已有链的合适深度。需要插在旧题前时填 `beforeId` 为该题题号，插在本批已处理项前时填 `beforeItem` 为该项从 1 开始的序号，两者互斥。省略时追加到链尾。保持原帖顺序和旧题号不变。
 - 新题的 `followUps` 按 [追问取材与排序](source-synthesis.md#追问取材与排序) 填候选对象。每项含 `question`（单行问句，不含全角竖线）、`source`（面经 interview、资料 reference、推演 inferred）和 `ref`（实际出处或推演条件）。示例为虚构数据，实际使用时逐条替换。仅作追问的候选不另加到 items。
-- 写入助手按面经、资料、推演稳定排序，去除与题干、原问法及其他候选的文字重复，最多选三条。同层顺序由你确定，写入前须自行核实证据、相关性及语义重复。旧计划兼容纯字符串数组，新计划用带依据的对象。题卡只保存问句。检查预演中的 followUps 和同链下一题 nextInChain，避免重复。
-- 单独重生成旧题追问时，用同样的候选格式和 `scripts/import_post.cjs` 导出的 `selectFollowUps(候选数组, 原问法, 题干)`，通过项目 `editQuestion` 或等效路径只替换追问。不要重新导入原帖。
+- 面经和资料候选还须带 [逐问来源](offerforge-format.md) 数组 `citations`。面经至少有一条 interview，可补充 web 或 local。资料使用 web 或 local。推演自动标注 ai。ref 留在本地计划。旧版纯字符串不推断出处。
+- 写入助手按面经、资料、推演稳定排序，去除与主问及其他候选的文字重复，最多选三条。同层顺序由你确定。核实证据和语义重复，检查预演中的 followUps、followUpSources 和同链下一题 nextInChain。
+- 单独重生成旧题追问时，用 `scripts/import_post.cjs` 导出的 `selectFollowUpDetails(候选数组, 原问法, 题干)` 取得 followUps 和 followUpSources，通过 `editQuestion(text, q, q.points, q.answer, followUps, followUpSources)` 更新。只补来源时用原有 q.followUps。不要重新导入原帖。
 - 每篇面经在项目根目录执行下列两步，替换为本机真实路径。第一步先看内存预演，核对全部映射、分类和新答案。确认无误直接执行第二步，不向用户追加例行确认。只预览时禁止执行第二步。无日期输入时两步需保持同一来源。
 
 ```text

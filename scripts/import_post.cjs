@@ -19,8 +19,8 @@ const field = (s, name) => {
 const key = s => s.normalize('NFKC').replace(/[\s?？。]+$/g,'').trim().toLowerCase();
 const list = p => p.sections.flatMap(s=>s.items);
 
-// Evidence stays in the local plan. Only the selected question text reaches the card.
-function selectFollowUps(items,ask,title) {
+// Keep private evidence in the plan. Only publish structured citations.
+function selectFollowUps(items,ask,title,entries) {
   requireOk(Array.isArray(items) && items.length,'每道新题需要追问');
   const ranks=['interview','reference','inferred'];
   const legacy=items.every(v=>typeof v==='string');
@@ -30,11 +30,11 @@ function selectFollowUps(items,ask,title) {
     const rank=ranks.indexOf(item?.source);
     requireOk(rank>=0,'追问来源应为 interview、reference 或 inferred，不能混用旧格式');
     field(item.ref,'追问依据 ref');
-    return {question:field(item.question,'追问 question'),rank};
+    return {question:field(item.question,'追问 question'),rank,citations:item.citations};
   });
   const seen=new Set([key(ask),key(title)]);
   const selected=[];
-  for(const {question} of candidates.sort((a,b)=>a.rank-b.rank)) {
+  for(const {question,rank,citations} of candidates.sort((a,b)=>a.rank-b.rank)) {
     const k=key(question);
     requireOk(/[?？]$/.test(question) && !question.includes('｜') && k,'追问须为单行问句且不含全角竖线');
     if(seen.has(k)) {
@@ -42,10 +42,23 @@ function selectFollowUps(items,ask,title) {
       continue;
     }
     seen.add(k);
-    if(selected.length<3) selected.push(question);
+    if(selected.length>=3) continue;
+    selected.push(question);
+    if(entries && !legacy) {
+      const refs=rank===2 ? [{kind:'ai'}] : citations;
+      const allowed=[['interview','web','local'],['web','local'],['ai']][rank];
+      requireOk(Array.isArray(refs) && refs.length && refs.every(r=>allowed.includes(r?.kind)) &&
+        (rank!==0 || refs.some(r=>r.kind==='interview')), '追问缺少与来源对应的 citations：'+question);
+      entries.push([question,refs]);
+    }
   }
   requireOk(selected.length,'没有区别于主问的有效追问');
   return selected;
+}
+function selectFollowUpDetails(items,ask,title) {
+  const entries=[];
+  const followUps=selectFollowUps(items,ask,title,entries);
+  return {followUps,followUpSources:Object.fromEntries(entries)};
 }
 function loadCore() {
   const app = process.cwd();
@@ -164,7 +177,7 @@ function main() {
       requireOk(points && points.length>=3 && points.length<=6 && new Set(points).size===points.length &&
         !points.some(v=>v.includes('｜')),'得分点需为 3～6 条，互不重复且不含全角竖线');
       const memory=field(item.memory,'memory');
-      const followUps=selectFollowUps(item.followUps,ask,title);
+      const {followUps,followUpSources}=selectFollowUpDetails(item.followUps,ask,title);
       let beforeId=item.beforeId?field(item.beforeId,'beforeId'):undefined;
       if(item.beforeItem!==undefined) {
         requireOk(!beforeId && Number.isInteger(item.beforeItem) && item.beforeItem>=1 && item.beforeItem<=idx,
@@ -180,7 +193,7 @@ function main() {
         const content=[title,memory,answer,...points,...followUps].join('\n').toLowerCase();
         requireOk(!profile.excludedTech.some(t=>content.includes(t.toLowerCase())),'包含项目排除技术，请核对画像');
       }
-      stage.newQuestions.push({ask,title,tempId:String(idx),section,points,followUps,beforeId,projectId:item.projectId,
+      stage.newQuestions.push({ask,title,tempId:String(idx),section,points,followUps,followUpSources,beforeId,projectId:item.projectId,
         chain:item.chain?field(item.chain,'chain'):'',answer:'**记忆主线**：'+memory+'\n\n'+answer});
     }
     if(stage.matched.length || stage.newQuestions.length) {
@@ -191,7 +204,8 @@ function main() {
         id=result.addedIds[0];
         const fresh=parseKnowledge(knowledge).questions.find(q=>q.id===id);
         const draft=stage.newQuestions[0];
-        requireOk(fresh && equal(fresh.followUps,draft.followUps),'追问回读失败，请检查问句并确认 OfferForge 支持追问字段');
+        requireOk(fresh && equal(fresh.followUps,draft.followUps) &&
+          equal(fresh.followUpSources??{},draft.followUpSources??{}),'追问或来源回读失败，请检查问句及 OfferForge 版本');
         requireOk(fresh && fresh.title===title && (fresh.h3||fresh.h2)===draft.section &&
           fresh.h4===draft.chain.replace(/^链[：:]\s*/,'') && equal(fresh.points,draft.points) && fresh.status==='⏳' &&
           fresh.answer===draft.answer && fresh.project===(draft.projectId||''),'新题回读或归类失败：'+title);
@@ -240,7 +254,7 @@ function main() {
   }
   for(const q of old.questions) {
     const next=after.byId.get(q.id);
-    requireOk(next && ['title','path','status','project','reviews','pointStatsStart','answer','points','followUps'].every(f=>equal(q[f],next[f])),
+    requireOk(next && ['title','path','status','project','reviews','pointStatsStart','answer','points','followUps','followUpSources'].every(f=>equal(q[f],next[f])),
       '旧题内容或历史有变化：'+q.id);
   }
   const changed=knowledge!==initial || posts!==revised;
@@ -249,7 +263,7 @@ function main() {
     matched:[...touched].filter(id=>!added.includes(id)),newReferences:newRows.length,
     mapping:asks.map((ask,i)=>[ask,ids[i]]),...(!mode?{cards:added.map(id=>after.byId.get(id))}:{})},null,2));
 }
-module.exports={selectFollowUps};
+module.exports={selectFollowUps,selectFollowUpDetails};
 if(require.main===module) {
   try{main();}catch(err){console.error(err.message);process.exitCode=1;}
 }

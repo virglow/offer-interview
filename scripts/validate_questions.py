@@ -1,19 +1,46 @@
 """Read-only checks for OfferForge interview question drafts. Python 3.9+."""
 import argparse
+import json
 import re
+from urllib.parse import urlsplit
 import sys
 from pathlib import Path
 
 ANCHOR = re.compile(r'<a id="([^"]+)"></a>\s*')
 HEAD = re.compile(r'#####\s+(\S+)\s+(.+)')
-FIELD = re.compile(r'- (来源|原问法|状态|项目|复习|得分点(?:（\d+）)?|追问|答案)：(.*)')
+FIELD = re.compile(r'- (来源|原问法|状态|项目|复习|得分点(?:（\d+）)?|追问|追问来源|答案)：(.*)')
 MEMORY = re.compile(r'^\*\*记忆主线\*\*[：:]\s*(\S.*)$')
 BOUNDARY = '<!-- offerforge:points-revised -->'
 STATUS = {'⏳', '❌', '✅', '🟡', '⏸', '📝'}
 
 
+def valid_source(ref):
+    if not isinstance(ref, dict):
+        return False
+    kind = ref.get('kind')
+    if kind == 'ai':
+        return set(ref) == {'kind'}
+    if kind == 'local':
+        file = ref.get('file')
+        key = 'pages' if 'pages' in ref else 'lines'
+        return (set(ref) == {'kind', 'file', key} and isinstance(file, str) and file.strip()
+                and not re.search(r'[\\/:\r\n]', file) and (key == 'pages' or not file.lower().endswith('.pdf'))
+                and isinstance(ref[key], str) and re.fullmatch(r'[1-9]\d*(?:[-–～][1-9]\d*)?', ref[key]))
+    title = ref.get('title')
+    if kind not in ('interview', 'web') or not isinstance(title, str) or not title.strip() or set(ref) - {'kind', 'title', 'url'}:
+        return False
+    if kind == 'interview' and 'url' not in ref:
+        return True
+    link = ref.get('url')
+    if not isinstance(link, str) or re.search(r'[\s\\]', link):
+        return False
+    url = urlsplit(link)
+    return url.scheme in ('http', 'https') and url.hostname and not url.username and not url.password
+
+
 def check_question(body, legacy):
     seen = set()
+    questions = []
     answer = []
     history = markers = 0
     for line in body:
@@ -65,6 +92,14 @@ def check_question(body, legacy):
                 yield '追问应为 1～3 个问句'
             if '' in keys or len(keys) != len(questions):
                 yield '追问为空或文字重复'
+        if name == '追问来源':
+            try:
+                data = json.loads(value)
+                if not questions or not isinstance(data, dict) or set(data) != set(questions) or not all(
+                        isinstance(refs, list) and refs and all(map(valid_source, refs)) for refs in data.values()):
+                    yield '追问来源须逐条对应问句，请检查链接、文件名、页码或行号'
+            except ValueError:
+                yield '追问来源 JSON 或链接格式错误'
         if name == '答案' and value:
             answer.append(value)
     for required in ('状态', '得分点', '答案'):
