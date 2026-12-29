@@ -1,4 +1,4 @@
 interface:
   display_name: "OfferForge 面经导入与八股整理"
-  short_description: "面经去重入库，默认生成 30～60 秒口述答案、追问和得分点"
-  default_prompt: "用 $offer-interview 把以下面经导入当前 OfferForge 工作区，按伴学规范去重，结合可用资料为每道新题生成 30～60 秒口述答案、追问和得分点。"
+  short_description: "面经去重入库，按题目复杂度生成口述答案、追问和得分点"
+  default_prompt: "用 $offer-interview 把以下面经导入当前 OfferForge 工作区，按伴学规范去重，结合可用资料为每道新题生成逻辑完整的口述答案、追问和得分点。根据题目复杂度调整篇幅。"
