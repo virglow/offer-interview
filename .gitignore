@@ -1,0 +1,16 @@
+# Local reference materials and user data
+*.pdf
+*.zip
+*.env
+.env.*
+notes/
+private/
+workspace.json
+secrets.json
+config.json
+__pycache__/
+*.py[cod]
+.venv/
+node_modules/
+.DS_Store
+Thumbs.db
