@@ -18,6 +18,35 @@ const field = (s, name) => {
 };
 const key = s => s.normalize('NFKC').replace(/[\s?？。]+$/g,'').trim().toLowerCase();
 const list = p => p.sections.flatMap(s=>s.items);
+
+// Evidence stays in the local plan. Only the selected question text reaches the card.
+function selectFollowUps(items,ask,title) {
+  requireOk(Array.isArray(items) && items.length,'每道新题需要追问');
+  const ranks=['interview','reference','inferred'];
+  const legacy=items.every(v=>typeof v==='string');
+  if(legacy) requireOk(items.length<=3,'每道新题最多 3 个追问');
+  const candidates=items.map(item=>{
+    if(legacy) return {question:field(item,'followUps'),rank:0};
+    const rank=ranks.indexOf(item?.source);
+    requireOk(rank>=0,'追问来源应为 interview、reference 或 inferred，不能混用旧格式');
+    field(item.ref,'追问依据 ref');
+    return {question:field(item.question,'追问 question'),rank};
+  });
+  const seen=new Set([key(ask),key(title)]);
+  const selected=[];
+  for(const {question} of candidates.sort((a,b)=>a.rank-b.rank)) {
+    const k=key(question);
+    requireOk(/[?？]$/.test(question) && !question.includes('｜') && k,'追问须为单行问句且不含全角竖线');
+    if(seen.has(k)) {
+      requireOk(!legacy,'追问不能重复原题或其他追问');
+      continue;
+    }
+    seen.add(k);
+    if(selected.length<3) selected.push(question);
+  }
+  requireOk(selected.length,'没有区别于主问的有效追问');
+  return selected;
+}
 function loadCore() {
   const app = process.cwd();
   const ts = require(path.join(app,'node_modules/typescript'));
@@ -135,11 +164,7 @@ function main() {
       requireOk(points && points.length>=3 && points.length<=6 && new Set(points).size===points.length &&
         !points.some(v=>v.includes('｜')),'得分点需为 3～6 条，互不重复且不含全角竖线');
       const memory=field(item.memory,'memory');
-      requireOk(Array.isArray(item.followUps) && item.followUps.length>=1 && item.followUps.length<=3,
-        '每道新题需要 1～3 个追问');
-      const followUps=item.followUps.map(v=>field(v,'followUps'));
-      requireOk(followUps.every(v=>/[?？]$/.test(v) && !v.includes('｜') && key(v) && key(v)!==key(ask)) &&
-        new Set([title,...followUps].map(key)).size===followUps.length+1,'追问须为互不重复的问句，不能重复原题或含全角竖线');
+      const followUps=selectFollowUps(item.followUps,ask,title);
       let beforeId=item.beforeId?field(item.beforeId,'beforeId'):undefined;
       if(item.beforeItem!==undefined) {
         requireOk(!beforeId && Number.isInteger(item.beforeItem) && item.beforeItem>=1 && item.beforeItem<=idx,
@@ -224,4 +249,7 @@ function main() {
     matched:[...touched].filter(id=>!added.includes(id)),newReferences:newRows.length,
     mapping:asks.map((ask,i)=>[ask,ids[i]]),...(!mode?{cards:added.map(id=>after.byId.get(id))}:{})},null,2));
 }
-try{main();}catch(err){console.error(err.message);process.exitCode=1;}
+module.exports={selectFollowUps};
+if(require.main===module) {
+  try{main();}catch(err){console.error(err.message);process.exitCode=1;}
+}
